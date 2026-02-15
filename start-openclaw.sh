@@ -220,31 +220,32 @@ if (process.env.CF_AI_GATEWAY_MODEL) {
 }
 
 // Telegram configuration
-// Overwrite entire channel object to drop stale keys from old R2 backups
-// that would fail OpenClaw's strict config validation (see #47)
+// Remove stale keys from old backups (e.g. `channels.telegram.dm`) that fail strict validation.
+config.channels = config.channels || {};
+
+// If telegram exists from an older config/backup, drop the stale nested `dm` key
+if (config.channels.telegram && typeof config.channels.telegram === 'object') {
+  delete config.channels.telegram.dm;
+}
+
 if (process.env.TELEGRAM_BOT_TOKEN) {
   const dmPolicy = process.env.TELEGRAM_DM_POLICY || 'pairing';
 
-  // Asegura que existe el objeto channels
-  config.channels = config.channels || {};
-
-  // IMPORTANTE: Telegram NO usa un objeto anidado `dm`.
-  // Sobrescribimos el objeto entero para eliminar claves antiguas (p.ej. telegram.dm).
+  // Overwrite entire channel object to drop stale keys from old backups
   config.channels.telegram = {
     botToken: process.env.TELEGRAM_BOT_TOKEN,
     enabled: true,
     dmPolicy: dmPolicy,
   };
 
-  // allowFrom: lista separada por comas en TELEGRAM_DM_ALLOW_FROM
-  const allowFromEnv = process.env.TELEGRAM_DM_ALLOW_FROM;
-  if (allowFromEnv && allowFromEnv.trim().length > 0) {
-    config.channels.telegram.allowFrom = allowFromEnv
+  // Optional allowlist (Cloudflare moltworker script uses TELEGRAM_DM_ALLOW_FROM)
+  if (process.env.TELEGRAM_DM_ALLOW_FROM) {
+    config.channels.telegram.allowFrom = process.env.TELEGRAM_DM_ALLOW_FROM
       .split(',')
       .map(s => s.trim())
       .filter(Boolean);
   } else if (dmPolicy === 'open') {
-    // Si la política es "open" y no has restringido allowFrom, permitimos cualquiera
+    // Public DMs require explicit opt-in via allowFrom, typically ["*"]
     config.channels.telegram.allowFrom = ['*'];
   }
 }
